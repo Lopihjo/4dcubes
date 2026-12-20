@@ -21,16 +21,14 @@ jobs:
       - name: Baixar código
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Configurar Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Instalar dependências
-        run: npm install --legacy-peer-deps --no-audit --no-fund
+        run: bun install
 
       - name: Gerar build de produção
-        run: npm run build
+        run: bun run build
 
       - name: Enviar artefato do Pages
         uses: actions/upload-pages-artifact@v3

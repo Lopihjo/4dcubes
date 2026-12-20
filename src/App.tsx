@@ -54,6 +54,7 @@ export default function App() {
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [initError, setInitError] = useState<string | null>(null);
 
   const initialSettingsRef = useRef<SceneSettings>({
     polytopeId,
@@ -80,21 +81,31 @@ export default function App() {
     const mount = canvasMountRef.current;
     if (!mount) return;
 
-    const controller = new TesseractSceneController(
-      mount,
-      INITIAL_ANGLES,
-      initialSettingsRef.current,
-      {
-        onAnglesSample: (sampled) => setAngles(sampled),
-        onVertexHover: (v) => setHoveredVertex(v),
-        onVertexSelect: (v) => setSelectedVertex(v),
-        onContextLost: (lost) => setContextLost(lost),
-      },
-    );
-    controllerRef.current = controller;
+    let controller: TesseractSceneController | null = null;
+    try {
+      controller = new TesseractSceneController(
+        mount,
+        INITIAL_ANGLES,
+        initialSettingsRef.current,
+        {
+          onAnglesSample: (sampled) => setAngles(sampled),
+          onVertexHover: (v) => setHoveredVertex(v),
+          onVertexSelect: (v) => setSelectedVertex(v),
+          onContextLost: (lost) => setContextLost(lost),
+        },
+      );
+      controllerRef.current = controller;
+      setInitError(null);
+    } catch (err) {
+      setInitError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível iniciar o WebGL neste navegador.',
+      );
+    }
 
     return () => {
-      controller.dispose();
+      controller?.dispose();
       controllerRef.current = null;
     };
   }, []);
@@ -205,15 +216,16 @@ export default function App() {
         aria-label={`Visualização interativa de ${activePoly.name}`}
       />
 
-      {contextLost && (
+      {(contextLost || initError) && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070912] px-6 text-center">
           <div className="max-w-sm space-y-2">
             <h2 className="text-lg font-semibold text-[#eef2f8]">
-              Renderização 3D interrompida
+              {initError ? 'WebGL indisponível' : 'Renderização 3D interrompida'}
             </h2>
             <p className="text-sm text-[#9aa6b8]">
-              O contexto gráfico foi perdido temporariamente. Aguarde a restauração ou
-              recarregue a página.
+              {initError
+                ? initError
+                : 'O contexto gráfico foi perdido temporariamente. Aguarde a restauração ou recarregue a página.'}
             </p>
           </div>
         </div>
