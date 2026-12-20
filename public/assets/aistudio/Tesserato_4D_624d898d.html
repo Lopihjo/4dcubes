@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Tesserato 4D</title>
+<meta name="claude:search" content="Tesserato, o cubo da quarta dimensão (hipercubo), mostrado em projeção com perspectiva: um cubo dentro de outro com 16 vértices e 32 arestas que giram em 4D, desenhadas como linhas de luz volumétricas em WebGL. Arraste para girar, zoom com roda ou pinça, painel CONFIG para ajustes. Inspirado em volumeshader_bm.">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#e8e8f0;--muted:#8a8aa0;--line:#33344a;box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cfgBtn{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;background:rgba(0,0,0,.55);color:var(--ink);border:1px solid var(--line);padding:8px 14px;font:inherit;letter-spacing:.08em;cursor:pointer;border-radius:4px}
+#panel{position:fixed;top:calc(52px + env(safe-area-inset-top,0px));left:12px;width:min(300px,calc(100% - 24px));background:rgba(8,8,16,.88);border:1px solid var(--line);border-radius:6px;padding:14px;display:none}
+#panel.on{display:block}
+label{display:flex;justify-content:space-between;color:var(--muted);margin-top:10px}
+input[type=range]{width:100%;accent-color:#8a7cff}
+.row{display:flex;gap:8px;margin-top:14px}
+.row button{flex:1;background:transparent;color:var(--ink);border:1px solid var(--line);padding:8px;font:inherit;cursor:pointer;border-radius:4px}
+.row button:hover{border-color:#8a7cff}
+:focus-visible{outline:2px solid #8a7cff;outline-offset:2px}
+#err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="cfgBtn" type="button">CONFIG</button>
+<div id="panel">
+  <label>Velocidade 4D <span id="vS">0.50</span></label><input id="speed" type="range" min="0" max="2" step="0.05" value="0.5">
+  <label>Brilho <span id="vG">1.00</span></label><input id="glow" type="range" min="0.2" max="3" step="0.05" value="1">
+  <label>Espessura <span id="vT">0.025</span></label><input id="thick" type="range" min="0.008" max="0.07" step="0.001" value="0.025">
+  <label>Perspectiva 4D <span id="vP">3.0</span></label><input id="persp" type="range" min="1.6" max="6" step="0.1" value="3">
+  <div class="row"><button id="reset" type="button">Restaurar</button><button id="close" type="button">Fechar</button></div>
+</div>
+<div id="err">Seu navegador não suporta WebGL.</div>
+<script>
+var cv=document.getElementById("c");
+var gl=cv.getContext("webgl",{antialias:false,alpha:false});
+if(!gl){document.getElementById("err").style.display="flex"}else{
+var VS="attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
+var FS=[
+"precision highp float;",
+"uniform vec2 R;uniform mat3 C;uniform float Z,G,T;",
+"uniform vec4 A[32];uniform vec4 B[32];",
+"vec3 pal(float t){return .5+.5*cos(6.2832*(t+vec3(0.,.33,.67)));}",
+"void main(){",
+" vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;",
+" vec3 ro=C*vec3(0.,0.,Z);",
+" vec3 rd=C*normalize(vec3(uv,-1.4));",
+" vec3 col=vec3(0.);",
+" for(int i=0;i<32;i++){",
+"  vec3 a=A[i].xyz;vec3 e=B[i].xyz-a;vec3 w0=a-ro;",
+"  float ee=dot(e,e),er=dot(e,rd),rw=dot(rd,w0),ew=dot(e,w0);",
+"  float den=ee-er*er;",
+"  float s=den>1e-6?(er*rw-ew)/den:0.;",
+"  s=clamp(s,0.,1.);",
+"  float t=max(rw+s*er,0.);",
+"  float d=length(w0+s*e-t*rd);",
+"  float r=T*(1.+.35*(A[i].w+B[i].w));",
+"  float core=exp(-d*d/(r*r));",
+"  float halo=exp(-d/(r*6.));",
+"  float g=core*1.6+halo*.22;",
+"  float ww=mix(A[i].w,B[i].w,s);",
+"  vec3 c=pal(ww*.35+.55);",
+"  col+=mix(c,vec3(1.),core*.55)*g*(.55+.45*(1.-.0*t));",
+" }",
+" col*=G*.6;",
+" col=1.-exp(-col);",
+" col=pow(col,vec3(.9));",
+" col+=vec3(.012,.01,.028)*(1.-length(uv));",
+" gl_FragColor=vec4(col,1.);",
+"}"].join("\n");
+function sh(t,s){var o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o}
+var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+var loc=gl.getAttribLocation(pr,"a");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+var U={};["R","C","Z","G","T","A","B"].forEach(function(n){U[n]=gl.getUniformLocation(pr,n)});
+
+/* geometria: 16 vértices (±1)^4 e 32 arestas */
+var V=[],E=[];
+for(var i=0;i<16;i++)V.push([i&1?1:-1,i&2?1:-1,i&4?1:-1,i&8?1:-1]);
+for(var i=0;i<16;i++)for(var k=0;k<4;k++){var j=i^(1<<k);if(j>i)E.push([i,j])}
+
+var yaw=.5,pitch=.3,zoom=5,t0=performance.now();
+var D={speed:.5,glow:1,thick:.025,persp:3};
+var S={speed:.5,glow:1,thick:.025,persp:3};
+function rotate(v,pl,a){var c=Math.cos(a),s=Math.sin(a),i=pl[0],j=pl[1],x=v[i],y=v[j];
+  var r=v.slice();r[i]=c*x-s*y;r[j]=s*x+c*y;return r}
+function camMat(){var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  return [cy,0,-sy, sy*sp,cp,cy*sp, sy*cp,-sp,cy*cp]}
+function resize(){var d=Math.min(window.devicePixelRatio||1,2);
+  cv.width=Math.floor(innerWidth*d);cv.height=Math.floor(innerHeight*d);gl.viewport(0,0,cv.width,cv.height)}
+addEventListener("resize",resize);resize();
+
+var Af=new Float32Array(128),Bf=new Float32Array(128);
+function frame(now){
+  var t=(now-t0)/1000*S.speed;
+  var P=V.map(function(v){
+    var q=v.map(function(x){return x*.7});
+    q=rotate(q,[0,3],t*.8);
+    q=rotate(q,[1,3],t*.55+.4);
+    q=rotate(q,[2,3],t*.35+1.1);
+    q=rotate(q,[0,1],t*.25);
+    var k=S.persp/(S.persp-q[3]*1.3);
+    return [q[0]*k,q[1]*k,q[2]*k,q[3]];
+  });
+  for(var n=0;n<32;n++){
+    var a=P[E[n][0]],b=P[E[n][1]];
+    for(var m=0;m<4;m++){Af[n*4+m]=a[m];Bf[n*4+m]=b[m]}
+  }
+  gl.uniform2f(U.R,cv.width,cv.height);
+  gl.uniformMatrix3fv(U.C,false,camMat());
+  gl.uniform1f(U.Z,zoom);gl.uniform1f(U.G,S.glow);gl.uniform1f(U.T,S.thick);
+  gl.uniform4fv(U.A,Af);gl.uniform4fv(U.B,Bf);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* interação */
+var pts={};
+cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);pts[e.pointerId]={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",function(e){delete pts[e.pointerId]});
+cv.addEventListener("pointercancel",function(e){delete pts[e.pointerId]});
+cv.addEventListener("pointermove",function(e){
+  var p=pts[e.pointerId];if(!p)return;
+  var ids=Object.keys(pts);
+  if(ids.length===2){
+    var o=pts[ids[0]==e.pointerId?ids[1]:ids[0]];
+    var d0=Math.hypot(p.x-o.x,p.y-o.y),d1=Math.hypot(e.clientX-o.x,e.clientY-o.y);
+    zoom=Math.min(12,Math.max(2.5,zoom*d0/Math.max(d1,1)));
+  }else{
+    yaw-=(e.clientX-p.x)*.006;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-p.y)*.006));
+  }
+  p.x=e.clientX;p.y=e.clientY;
+});
+cv.addEventListener("wheel",function(e){e.preventDefault();zoom=Math.min(12,Math.max(2.5,zoom*(1+e.deltaY*.001)))},{passive:false});
+
+/* painel */
+var panel=document.getElementById("panel");
+document.getElementById("cfgBtn").onclick=function(){panel.classList.toggle("on")};
+document.getElementById("close").onclick=function(){panel.classList.remove("on")};
+var fmt={speed:2,glow:2,thick:3,persp:1},out={speed:"vS",glow:"vG",thick:"vT",persp:"vP"};
+Object.keys(out).forEach(function(k){
+  var el=document.getElementById(k==="speed"?"speed":k==="glow"?"glow":k==="thick"?"thick":"persp");
+  el.oninput=function(){S[k]=parseFloat(el.value);document.getElementById(out[k]).textContent=S[k].toFixed(fmt[k])};
+});
+document.getElementById("reset").onclick=function(){
+  Object.keys(D).forEach(function(k){S[k]=D[k];document.getElementById(k).value=D[k];document.getElementById(out[k]).textContent=D[k].toFixed(fmt[k])});
+  yaw=.5;pitch=.3;zoom=5};
+}
+</script>
+</body>
+</html>

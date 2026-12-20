@@ -1,0 +1,6 @@
+{
+  "name": "Tesserato — Hipercubo 4D",
+  "description": "Visualizador interativo em 3D de um tesserato (cubo da quarta dimensão) com rotação nos seis planos 4D, projeção perspectiva e ortográfica, materiais físicos e inspeção das oito células cúbicas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
